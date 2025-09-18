@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>理科：筋肉の動きシミュレーション（肘の曲げ伸ばし）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+        font-family: 'Inter', sans-serif;
+    }
+    .drop-shadow-soft { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.25)); }
+    .skin-layer { pointer-events: none; }
+    .smooth { transition: transform 200ms ease, opacity 200ms ease; }
+    .tooltip {
+      pointer-events: none; opacity: 0; transform: translateY(-6px);
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .tooltip.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-sky-100 via-cyan-100 to-emerald-100 text-slate-800 selection:bg-emerald-200 selection:text-slate-900">
+  <div class="max-w-6xl mx-auto p-6 md:p-10">
+    <header class="mb-6">
+      <h1 class="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
+        筋肉の動きシミュレーション：肘の曲げ伸ばし
+      </h1>
+      <p class="text-slate-600 mt-1">スライダーで肘の角度を変えると、上腕二頭筋と上腕三頭筋の太さ・長さが変わります。筋肉のイラストをタップすると名前が表示されます。</p>
+    </header>
+
+    <main>
+        <section class="bg-white/80 backdrop-blur rounded-xl p-4 md:p-5 shadow-sm border border-white/60">
+        <div class="flex flex-col gap-3">
+          <label for="angle" class="block text-sm font-semibold text-slate-700">腕の角度を操作</label>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-slate-600">伸ばす</span>
+            <input id="angle" type="range" min="0" max="120" value="0" step="1" class="w-40 sm:w-56 md:w-64 accent-emerald-600 cursor-pointer">
+            <span class="text-xs text-slate-600">曲げる</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="mt-6 bg-white rounded-2xl p-4 md:p-6 shadow-md border border-white/70">
+        <div class="relative">
+          <!-- 筋肉名を表示するツールチップ -->
+          <div id="tooltip-biceps" class="tooltip absolute z-30 bg-emerald-700 text-white text-xs px-2 py-1 rounded-md shadow">上腕二頭筋 (力こぶの筋肉)</div>
+          <div id="tooltip-triceps" class="tooltip absolute z-30 bg-cyan-700 text-white text-xs px-2 py-1 rounded-md shadow">上腕三頭筋 (腕の裏側の筋肉)</div>
+
+          <!-- 腕のイラストを表示するSVG -->
+          <svg id="scene" viewBox="0 -80 900 520" class="w-full drop-shadow-soft">
+            <defs>
+              <!-- グラデーションや影の定義 -->
+              <linearGradient id="boneGrad" x1="0" x2="1"><stop offset="0%" stop-color="#f3f4f6"/><stop offset="100%" stop-color="#e5e7eb"/></linearGradient>
+              <linearGradient id="muscleRed" x1="0" x2="1"><stop offset="0%" stop-color="#d946ef"/><stop offset="100%" stop-color="#ef4444"/></linearGradient>
+              <linearGradient id="muscleBlue" x1="0" x2="1"><stop offset="0%" stop-color="#06b6d4"/><stop offset="100%" stop-color="#2563eb"/></linearGradient>
+              <linearGradient id="tendonGrad" x1="0" x2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#fafafa"/></linearGradient>
+              <radialGradient id="skinGrad"><stop offset="0%" stop-color="rgba(255,224,200,0.55)"/><stop offset="100%" stop-color="rgba(250,200,160,0.35)"/></radialGradient>
+              <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="rgba(0,0,0,0.25)" /></filter>
+            </defs>
+
+            <line x1="40" y1="210" x2="860" y2="210" stroke="#e2e8f0" stroke-dasharray="6 6"/>
+
+            <!-- 骨 -->
+            <g id="bones" filter="url(#softShadow)">
+              <circle cx="140" cy="210" r="40" fill="url(#boneGrad)" stroke="#cbd5e1" stroke-width="2"></circle>
+              <rect x="140" y="195" width="260" height="30" rx="15" fill="url(#boneGrad)" stroke="#cbd5e1" stroke-width="2"></rect>
+
+              <g id="forearmBones" transform="translate(400,220)">
+                <g id="forearmRotate">
+                  <rect x="0" y="-16" width="240" height="12" rx="6" fill="url(#boneGrad)" stroke="#cbd5e1" stroke-width="2"></rect>
+                  <rect x="0" y="4" width="240" height="12" rx="6" fill="url(#boneGrad)" stroke="#cbd5e1" stroke-width="2"></rect>
+
+                  <!-- 手首と拳 -->
+                  <g id="wristHand" transform="translate(238,-5)">
+                    <rect x="-12" y="-16" width="14" height="32" rx="7" fill="url(#skinGrad)" stroke="rgba(180,130,100,0.35)" stroke-width="1.2"></rect>
+                    <path d="M-8,-7 C-2,-9 2,-9 6,-7" stroke="rgba(180,130,100,0.35)" stroke-width="1" opacity="0.45" fill="none"/>
+                    <path d="M-8,7 C-2,5 2,5 6,7" stroke="rgba(180,130,100,0.35)" stroke-width="1" opacity="0.4" fill="none"/>
+                    <path id="handOutline" d="M0,-18 C16,-22 44,-22 62,-13 C70,-7 71,5 63,18 C58,26 50,30 40,31 C26,32 16,28 8,23 C5,21 3,19 2,15 C0,8 1,2 0,-2 C-2,-8 -2,-12 0,-18 Z" fill="url(#skinGrad)" stroke="rgba(180,130,100,0.5)" stroke-width="1.4"></path>
+                    <path d="M8,-2 C16,-6 26,-7 33,-6 C40,-7 50,-6 58,-3" stroke="rgba(150,100,70,0.55)" stroke-width="1.2" opacity="0.55" fill="none" stroke-linecap="round"></path>
+                    <g id="fingerDomes">
+                      <path d="M10,2 C16,-1 26,-1.4 33,-0.6 C33,2.6 29,4.6 24,5.4 C18.5,5.6 14,4.6 10.2,3.2 Z" fill="#ffd7b3" opacity="0.35"></path>
+                      <path d="M18,0.2 C24,-2.4 36,-2.6 45,-1.4 C45,2.2 40.5,5.2 34.5,6.2 C26.5,6.8 21,5.6 18.2,3.6 Z" fill="#ffd7b3" opacity="0.36"></path>
+                      <path d="M28,0.4 C34,-1.8 44,-1.8 52,-0.8 C52,2 48,4 43,5 C36,5.4 30.5,4.6 28.2,2.8 Z" fill="#ffd7b3" opacity="0.33"></path>
+                      <path d="M38,1 C43,0 50,0.2 56,1.2 C55.5,3 52.5,4.4 48.5,5 C44.5,5.2 40.5,4.2 38.4,3 Z" fill="#ffd7b3" opacity="0.3"></path>
+                    </g>
+                    <path d="M19,-2 L19,6" stroke="rgba(140,95,65,0.6)" stroke-width="1.15" opacity="0.65"></path>
+                    <path d="M29,-3 L29,6" stroke="rgba(140,95,65,0.55)" stroke-width="1.1" opacity="0.6"></path>
+                    <path d="M39,-3 L39,6" stroke="rgba(140,95,65,0.5)" stroke-width="1.05" opacity="0.58"></path>
+                    <path d="M8,8 C24,12 44,13.5 62,11.5" stroke="rgba(0,0,0,0.22)" stroke-width="2" opacity="0.18" fill="none" stroke-linecap="round"></path>
+                    <path d="M4,14 C9,9 18,7 26,8.5 C26,13.5 21.5,18.5 14.5,20.5 C8.5,19.5 5.5,17 4,14 Z" fill="url(#skinGrad)" stroke="rgba(180,130,100,0.55)" stroke-width="1.3"></path>
+                    <path d="M12,18 C19,16.8 26,16.8 33,18.2 C27,20 20,21.6 14,20.8 Z" fill="#ffd7b3" opacity="0.5"></path>
+                    <path d="M9.5,14 C14,12.2 20,11.6 24,12.2" stroke="rgba(150,100,70,0.5)" stroke-width="1" opacity="0.42" fill="none"></path>
+                    <path d="M6,6 C20,4 40,4 58,6 C56,10 50,13 42,14.5 C26,15 14,13.5 8,10 Z" fill="#e8bfa0" opacity="0.22"></path>
+                  </g>
+                </g>
+              </g>
+
+              <!-- 肘 -->
+              <circle cx="400" cy="210" r="14" fill="#e5e7eb" stroke="#cbd5e1" stroke-width="2"></circle>
+            </g>
+
+            <!-- 腱 -->
+            <g id="tendons">
+              <path d="M118,188 C145,192 162,199 182,205" fill="none" stroke="url(#tendonGrad)" stroke-width="11" stroke-linecap="round" opacity="0.98"/>
+              <path d="M182,205 C188,205 194,205 190,205" fill="none" stroke="url(#tendonGrad)" stroke-width="16" stroke-linecap="round" opacity="0.98"/>
+              <path d="M118,188 L132,196" fill="none" stroke="url(#tendonGrad)" stroke-width="10" stroke-linecap="round" opacity="0.98"/>
+              <path d="M118,232 C145,228 162,221 182,215" fill="none" stroke="url(#tendonGrad)" stroke-width="11" stroke-linecap="round" opacity="0.98"/>
+              <path d="M182,215 C188,215 194,215 190,215" fill="none" stroke="url(#tendonGrad)" stroke-width="16" stroke-linecap="round" opacity="0.98"/>
+              <path d="M118,232 L132,224" fill="none" stroke="url(#tendonGrad)" stroke-width="10" stroke-linecap="round" opacity="0.98"/>
+
+              <g transform="translate(400,210)">
+                <g id="tendonRotate">
+                  <path id="tendon-biceps-dist" d="M-10,-5 C-5,-8 5,-10 18,-12" fill="none" stroke="url(#tendonGrad)" stroke-width="10" stroke-linecap="round" opacity="0.98"/>
+                  <path d="M18,-12 C22,-14 28,-16 25,-18" fill="none" stroke="url(#tendonGrad)" stroke-width="12" stroke-linecap="round" opacity="0.98"/>
+                  <path id="tendon-triceps-dist" d="M-10,8 C-5,8 5,10 18,12" fill="none" stroke="url(#tendonGrad)" stroke-width="10" stroke-linecap="round" opacity="0.98"/>
+                  <path d="M18,12 C22,14 28,16 26,18" fill="none" stroke="url(#tendonGrad)" stroke-width="12" stroke-linecap="round" opacity="0.98"/>
+                </g>
+              </g>
+            </g>
+
+            <!-- 筋肉 -->
+            <g id="muscles">
+              <g id="biceps-group" class="cursor-pointer" transform="translate(0,-8)">
+                <path id="biceps" class="smooth" d="M190,205 C240,180 310,180 360,205 C310,230 240,230 190,205 Z" fill="url(#muscleRed)" stroke="#be185d" stroke-width="2" opacity="0.9"/>
+                <path d="M210,205 C250,188 300,188 340,205 C300,222 250,222 210,205 Z" fill="rgba(255,255,255,0.2)" class="smooth"/>
+              </g>
+              <g id="triceps-group" class="cursor-pointer" transform="translate(0,8)">
+                <path id="triceps" class="smooth" d="M190,215 C250,245 320,245 360,215 C320,195 250,195 190,215 Z" fill="url(#muscleBlue)" stroke="#0ea5e9" stroke-width="2" opacity="0.9"/>
+                <path d="M210,215 C255,235 315,235 340,215 C315,200 255,200 210,215 Z" fill="rgba(255,255,255,0.18)" class="smooth"/>
+              </g>
+            </g>
+
+            <!-- 皮膚 (半透明にして内部が見えるように) -->
+            <g id="skin" class="skin-layer" opacity="0.7">
+              <circle cx="140" cy="224" r="62" fill="url(#skinGrad)" stroke="rgba(180,130,100,0.40)" stroke-width="1.5"></circle>
+              <path d="M110,196 C122,174 150,168 174,168 L374,168 C398,168 420,182 432,196 C420,242 398,258 374,264 L174,264 C150,264 122,258 110,196 Z" fill="url(#skinGrad)" stroke="rgba(180,130,100,0.40)" stroke-width="1.5"/>
+              <ellipse cx="400" cy="210" rx="26" ry="32" fill="url(#skinGrad)" stroke="rgba(180,130,100,0.35)" stroke-width="1.5" opacity="0.95"></ellipse>
+              <g transform="translate(400,210)">
+                <g id="forearm-skin-rotate">
+                  <path d="M0,-26 C30,-30 60,-32 90,-30 L220,-26 C238,-10 238,10 220,28 L90,42 C60,44 30,42 0,38 C-6,20 -6,-10 0,-26 Z" fill="url(#skinGrad)" stroke="none" stroke-width="0"/>
+                </g>
+              </g>
+            </g>
+
+          </svg>
+        </div>
+      </section>
+
+      <footer class="mt-6 text-center text-sm text-slate-500">
+        <p>&copy; 2024 筋肉の動き学習シミュレーター</p>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    // --- DOM要素の取得 ---
+    const angleInput = document.getElementById('angle');
+    const forearmRotate = document.getElementById('forearmRotate');
+    const tendonRotate = document.getElementById('tendonRotate');
+    const forearmSkinRotate = document.getElementById('forearm-skin-rotate');
+    const biceps = document.getElementById('biceps');
+    const triceps = document.getElementById('triceps');
+    const bicepsGroup = document.getElementById('biceps-group');
+    const tricepsGroup = document.getElementById('triceps-group');
+    const tipB = document.getElementById('tooltip-biceps');
+    const tipT = document.getElementById('tooltip-triceps');
+    const scene = document.getElementById('scene');
+
+    /**
+     * 指定された角度に基づいて腕の表示を更新する関数
+     * @param {number} angleDeg - 肘の角度 (0-120度)
+     */
+    function updateArm(angleDeg) {
+      // 角度を0-120の範囲に制限
+      const clamped = Math.max(0, Math.min(120, angleDeg));
+      const rot = -clamped; // SVGの回転は時計回りが正なので、負の値にする
+
+      // 前腕、腱、皮膚を回転させる
+      forearmRotate.setAttribute('transform', `rotate(${rot})`);
+      tendonRotate.setAttribute('transform', `rotate(${rot})`);
+      forearmSkinRotate.setAttribute('transform', `rotate(${rot})`);
+
+      // --- 筋肉の変形ロジック ---
+      // 角度の進行度を 0 (伸びた状態) から 1 (完全に曲げた状態) の値で表現
+      const t = clamped / 120;
+
+      // 上腕二頭筋（力こぶ）：曲げるほど太く(bicepsScale)、短く(bicepsShort)なる
+      const bicepsScale = 1 + 0.35 * t; // Y軸方向のスケール (太さ)
+      const bicepsShort = 1 - 0.08 * t; // X軸方向のスケール (長さ)
+
+      // 上腕三頭筋（腕の裏）：曲げるほど細く(tricepsScale)、長く(tricepsLong)なる
+      const tricepsScale = 1.35 - 0.35 * t; // Y軸方向のスケール (太さ)
+      const tricepsLong  = 1 + 0.06 * t;  // X軸方向のスケール (長さ)
+
+      // 計算したスケールを適用
+      biceps.setAttribute('transform', `translate(275,205) scale(${bicepsShort},${bicepsScale}) translate(-275,-205)`);
+      triceps.setAttribute('transform', `translate(275,215) scale(${tricepsLong},${tricepsScale}) translate(-275,-215)`);
+      
+      // ツールチップの位置を再計算
+      positionTooltips();
+    }
+
+    /**
+     * 画面上のSVG要素の位置に合わせてツールチップを配置する関数
+     */
+    function positionTooltips() {
+      const sceneRect = scene.getBoundingClientRect();
+      const pt = scene.createSVGPoint();
+
+      // SVG座標を画面のクライアント座標に変換するヘルパー関数
+      function svgToClient(x, y) {
+        pt.x = x; pt.y = y;
+        const matrix = scene.getScreenCTM();
+        if (!matrix) return { x: 0, y: 0 };
+        const clientPoint = pt.matrixTransform(matrix);
+        return { x: clientPoint.x, y: clientPoint.y };
+      }
+
+      // 上腕二頭筋のツールチップ位置
+      const bicepsPos = svgToClient(275, 180);
+      tipB.style.left = `${bicepsPos.x - sceneRect.left - tipB.offsetWidth / 2}px`;
+      tipB.style.top  = `${bicepsPos.y - sceneRect.top - tipB.offsetHeight - 5}px`;
+
+      // 上腕三頭筋のツールチップ位置
+      const tricepsPos = svgToClient(275, 250);
+      tipT.style.left = `${tricepsPos.x - sceneRect.left - tipT.offsetWidth / 2}px`;
+      tipT.style.top  = `${tricepsPos.y - sceneRect.top + 5}px`;
+    }
+
+    /**
+     * ツールチップを一時的に表示する関数
+     * @param {HTMLElement} el - 表示するツールチップ要素
+     */
+    function flashTooltip(el) {
+      el.classList.add('show');
+      // 以前のタイマーをクリア
+      clearTimeout(el._hideTimer);
+      // 1.2秒後にツールチップを非表示にする
+      el._hideTimer = setTimeout(() => el.classList.remove('show'), 1200);
+    }
+
+    // --- イベントリスナーの設定 ---
+    angleInput.addEventListener('input', (e) => updateArm(parseInt(e.target.value, 10)));
+    bicepsGroup.addEventListener('click', () => flashTooltip(tipB));
+    tricepsGroup.addEventListener('click', () => flashTooltip(tipT));
+    window.addEventListener('resize', positionTooltips);
+    window.addEventListener('scroll', positionTooltips, true);
+
+    // --- 初期化処理 ---
+    // ページ読み込み時に腕の表示を初期化
+    updateArm(0);
+    // ツールチップの位置を初期化（少し遅延させてSVGのレンダリングを待つ）
+    setTimeout(positionTooltips, 100);
+
+  </script>
+</body>
+</html>
